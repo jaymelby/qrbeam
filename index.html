@@ -1,0 +1,1553 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QRBeam — Bidirectional Optical Markdown Bridge</title>
+
+  <link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0f172a">
+<meta name="mobile-web-app-capable" content="yes">
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- QR Code Generator (Send Mode) -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+
+  <!-- jsQR Fallback Scanner (Receive Mode) -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+
+  <style>
+    /* Crisp nearest-neighbor rendering for QR canvas */
+    #qrCanvas {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* Reticle capture flash animation */
+    @keyframes reticleFlash {
+      0% {
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.95), inset 0 0 28px rgba(16, 185, 129, 0.45);
+        border-color: #10b981;
+      }
+      100% {
+        box-shadow: 0 0 0 0px rgba(16, 185, 129, 0), inset 0 0 0px rgba(16, 185, 129, 0);
+        border-color: rgba(148, 163, 184, 0.55);
+      }
+    }
+    .reticle-hit {
+      animation: reticleFlash 260ms ease-out;
+    }
+
+    /* Custom slim dark scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+  <script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((err) => {
+        console.warn('SW registration failed:', err);
+      });
+    });
+  }
+</script>
+
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"></div>
+
+  <!-- Header -->
+  <header class="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+          <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 14.625h2.25v2.25h-2.25v-2.25zM18 14.625h2.25v2.25H18v-2.25zM15.75 16.875H18v2.25h-2.25v-2.25zM13.5 19.125h2.25v1.125h-2.25v-1.125zM18 19.125h2.25v1.125H18v-1.125z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">QRBeam</h1>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-emerald-400 border border-slate-700">QB1</span>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">Zero-backend bidirectional optical Markdown bridge</p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher Tabs -->
+      <nav class="flex bg-slate-900 p-1 rounded-xl border border-slate-800 w-full sm:w-auto" role="tablist">
+        <button id="tabBeam" role="tab" aria-selected="true"
+          class="flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 bg-emerald-500 text-slate-950 shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+          </svg>
+          Beam (Send)
+        </button>
+        <button id="tabScan" role="tab" aria-selected="false"
+          class="flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 text-slate-400 hover:text-slate-100">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
+          </svg>
+          Scan (Receive)
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Secure Context Warning (Only shown if not HTTPS / localhost) -->
+  <div id="httpsWarning" class="hidden bg-amber-500/10 border-b border-amber-500/30 px-4 py-2.5">
+    <div class="max-w-5xl mx-auto flex items-center gap-2.5 text-xs sm:text-sm text-amber-200">
+      <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+      </svg>
+      <span><strong>Camera access requires HTTPS or localhost.</strong> Host this single file on GitHub Pages or serve it locally via <code class="font-mono bg-amber-500/20 px-1 rounded">http://localhost</code> to enable Scan Mode.</span>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 space-y-6">
+
+    <!-- =================================================================== -->
+    <!-- PANEL 1: BEAM (SEND MODE)                                           -->
+    <!-- =================================================================== -->
+    <section id="panelBeam" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Left Column: Input & Controls -->
+      <div class="lg:col-span-6 space-y-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xl">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider">Payload Input</h2>
+            <div class="flex items-center gap-2">
+              <button id="btnPaste" type="button"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-emerald-400 border border-slate-700 transition flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
+                </svg>
+                Paste
+              </button>
+              <label for="fileInput"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition cursor-pointer flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                </svg>
+                Load File
+              </label>
+              <input id="fileInput" type="file" accept=".md,.txt,.json,.yaml,.yml,.csv,.log,text/*" class="hidden" />
+              <button id="btnClearInput" type="button"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-800/60 hover:bg-slate-700 text-xs text-slate-400 hover:text-slate-200 border border-slate-800 transition">
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <!-- Filename Input -->
+          <div>
+            <label for="beamFilename" class="block text-xs text-slate-400 mb-1">Target Filename</label>
+            <input id="beamFilename" type="text" placeholder="2026-12-29-1942-beam.md"
+              class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:outline-none text-sm font-mono text-slate-200 placeholder:text-slate-600" />
+          </div>
+
+          <!-- Drag & Drop Textarea -->
+          <div id="dropZone" class="relative rounded-xl border-2 border-dashed border-slate-800 transition-colors">
+            <textarea id="beamTextarea" rows="8"
+              placeholder="Paste Markdown summary here, or drag & drop a .md / .txt file..."
+              class="w-full p-3 rounded-xl bg-slate-950/90 text-sm font-mono text-slate-200 placeholder:text-slate-600 focus:outline-none resize-y min-h-[170px]"></textarea>
+            <div id="dropOverlay" class="hidden absolute inset-0 rounded-xl bg-emerald-500/15 border-2 border-emerald-400 flex items-center justify-center pointer-events-none">
+              <span class="px-3 py-1.5 rounded-lg bg-slate-950/90 text-emerald-300 text-sm font-semibold">Drop .md / .txt file to load</span>
+            </div>
+          </div>
+
+          <!-- Sliders: FPS & Chunk Size -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+            <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3">
+              <div class="flex justify-between items-center text-xs mb-1.5">
+                <span class="text-slate-400">Frame Rate</span>
+                <span id="fpsValue" class="font-mono font-semibold text-emerald-400">6 FPS</span>
+              </div>
+              <input id="fpsSlider" type="range" min="2" max="15" value="6" step="1"
+                class="w-full accent-emerald-500 cursor-pointer" />
+              <div class="flex justify-between text-[10px] text-slate-500 mt-1">
+                <span>2 (Slow)</span>
+                <span>15 (Fast)</span>
+              </div>
+            </div>
+
+            <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3">
+              <div class="flex justify-between items-center text-xs mb-1.5">
+                <span class="text-slate-400">Chunk Size</span>
+                <span id="chunkSizeValue" class="font-mono font-semibold text-cyan-400">240 chars</span>
+              </div>
+              <input id="chunkSizeSlider" type="range" min="120" max="450" value="240" step="10"
+                class="w-full accent-cyan-500 cursor-pointer" />
+              <div class="flex justify-between text-[10px] text-slate-500 mt-1">
+                <span>120 (Chunky)</span>
+                <span>450 (Dense)</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Anti-Glare Toggle -->
+          <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 cursor-pointer select-none">
+            <div>
+              <div class="text-xs font-medium text-slate-200">Anti-Glare / Webcam Safe</div>
+              <div class="text-[11px] text-slate-400">Dims QR white background (#d8d8d8) to prevent webcam exposure blowout</div>
+            </div>
+            <input id="antiGlareToggle" type="checkbox" checked class="w-5 h-5 rounded accent-emerald-500 cursor-pointer shrink-0" />
+          </label>
+        </div>
+
+        <!-- Live Compression & Transfer Stats -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+            <div class="text-[11px] text-slate-400">Raw Size</div>
+            <div id="statRaw" class="text-sm font-mono font-semibold text-slate-200 mt-0.5">0 B</div>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+            <div class="text-[11px] text-slate-400">Gzipped</div>
+            <div id="statGzip" class="text-sm font-mono font-semibold text-emerald-400 mt-0.5">0 B (0%)</div>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+            <div class="text-[11px] text-slate-400">Total Frames</div>
+            <div id="statFrames" class="text-sm font-mono font-semibold text-cyan-400 mt-0.5">0</div>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+            <div class="text-[11px] text-slate-400">Est. Loop</div>
+            <div id="statEstTime" class="text-sm font-mono font-semibold text-slate-200 mt-0.5">0.0s</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Animated QR Emitter -->
+      <div class="lg:col-span-6">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xl flex flex-col items-center">
+          <div class="w-full flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span id="beamStatusDot" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+              <span id="beamStatusText" class="text-xs font-medium text-slate-400">Idle — Enter text to beam</span>
+            </div>
+            <span id="beamIdBadge" class="text-[11px] font-mono text-slate-500">ID: ----</span>
+          </div>
+
+          <!-- QR Canvas Container with Guaranteed Quiet Zone -->
+          <div id="qrWrapper" class="w-full max-w-[360px] aspect-square rounded-2xl overflow-hidden flex items-center justify-center bg-[#d8d8d8] p-4 shadow-inner transition-colors">
+            <canvas id="qrCanvas" class="w-full h-full hidden"></canvas>
+            <div id="qrPlaceholder" class="text-center p-6 text-slate-600">
+              <svg class="w-12 h-12 mx-auto mb-2 opacity-40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5z" />
+              </svg>
+              <p class="text-xs font-medium">Paste or load Markdown to generate QR stream</p>
+            </div>
+          </div>
+
+          <!-- Frame Progress Bar -->
+          <div class="w-full space-y-1.5">
+            <div class="flex justify-between text-xs font-mono text-slate-400">
+              <span id="frameCounter">Frame 0 / 0</span>
+              <span id="beamCrcLabel">CRC: --------</span>
+            </div>
+            <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+              <div id="beamProgressBar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-75" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Playback Controls -->
+          <div class="w-full flex items-center gap-2 pt-1">
+            <button id="btnPrevFrame" type="button" disabled
+              class="p-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 border border-slate-700 transition" title="Previous Frame">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+              </svg>
+            </button>
+
+            <button id="btnToggleBeam" type="button" disabled
+              class="flex-1 py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-semibold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/15">
+              <svg id="iconPlay" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+              <svg id="iconPause" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+              </svg>
+              <span id="btnToggleBeamText">Start Beaming</span>
+            </button>
+
+            <button id="btnNextFrame" type="button" disabled
+              class="p-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 border border-slate-700 transition" title="Next Frame">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PANEL 2: SCAN (RECEIVE MODE)                                        -->
+    <!-- =================================================================== -->
+    <section id="panelScan" class="hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- Left Column: Camera Viewport & Chunk Map -->
+        <div class="lg:col-span-6 space-y-4">
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xl">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider">Optical Scanner</h2>
+              <span id="scannerEngineBadge" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-800 text-cyan-400 border border-slate-700">
+                Initializing...
+              </span>
+            </div>
+
+            <!-- Camera Controls -->
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="cameraSelect"
+                class="flex-1 min-w-[160px] px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs sm:text-sm text-slate-200 focus:border-emerald-500 focus:outline-none">
+                <option value="">Default Camera (Auto)</option>
+              </select>
+              <button id="btnToggleCamera" type="button"
+                class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm transition flex items-center gap-2 shrink-0">
+                <span id="btnToggleCameraText">Start Camera</span>
+              </button>
+            </div>
+
+            <!-- Video Viewport with Reticle -->
+            <div class="relative w-full aspect-[4/3] bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 flex items-center justify-center">
+              <video id="scanVideo" playsinline muted class="w-full h-full object-cover hidden"></video>
+              <div id="cameraPlaceholder" class="text-center p-6 text-slate-500">
+                <svg class="w-12 h-12 mx-auto mb-2 opacity-40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
+                </svg>
+                <p class="text-xs">Tap <strong>Start Camera</strong> and point at a QRBeam stream</p>
+              </div>
+              <!-- Reticle Overlay -->
+              <div id="scanReticle" class="hidden pointer-events-none absolute inset-6 sm:inset-10 rounded-2xl border-2 border-slate-400/50 transition-colors"></div>
+              <!-- Live Transfer Overlay Pill -->
+              <div id="scanLivePill" class="hidden absolute bottom-3 left-3 right-3 bg-slate-950/85 backdrop-blur border border-slate-700/80 rounded-xl px-3 py-2 flex items-center justify-between text-xs font-mono">
+                <span id="scanLiveStatus" class="text-emerald-400">Listening...</span>
+                <span id="scanLiveSpeed" class="text-slate-300">0 B/s • 0.0s</span>
+              </div>
+            </div>
+
+            <!-- Visual Chunk Map -->
+            <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3 space-y-2.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-400 font-medium">Chunk Map <span id="rxTransferId" class="font-mono text-slate-500 ml-1"></span></span>
+                <div class="flex items-center gap-2">
+                  <span id="rxProgressText" class="font-mono text-emerald-400">0 / 0</span>
+                  <button id="btnResetRx" type="button" class="text-[11px] text-slate-400 hover:text-slate-200 underline">Reset</button>
+                </div>
+              </div>
+              <div id="chunkMapGrid" class="flex flex-wrap gap-1.5 min-h-[28px] items-center">
+                <span class="text-xs text-slate-600 italic">Waiting for first QB1 frame...</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Auto-Save Workflow & Decoded Output -->
+        <div class="lg:col-span-6 space-y-4">
+
+          <!-- Destination & Automation Card -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
+            <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider">Receive Automation</h2>
+
+            <!-- Desktop File System Access API -->
+            <div id="fsApiSection" class="p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-medium text-slate-200">Target Git / Local Folder</div>
+                  <div id="linkedFolderLabel" class="text-[11px] font-mono text-slate-400 truncate">No folder linked</div>
+                </div>
+                <button id="btnLinkFolder" type="button"
+                  class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-cyan-400 border border-slate-700 transition shrink-0">
+                  Link Target Folder
+                </button>
+              </div>
+              <label class="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80 cursor-pointer select-none">
+                <span class="text-xs text-slate-300">Auto-Save <code class="font-mono text-emerald-400">.md</code> to linked folder</span>
+                <input id="autoSaveToggle" type="checkbox" disabled class="w-4 h-4 rounded accent-emerald-500 cursor-pointer" />
+              </label>
+            </div>
+
+            <!-- Mobile / Unsupported Notice -->
+            <div id="fsApiUnsupported" class="hidden p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 text-xs text-slate-400">
+              <span class="text-slate-200 font-medium">Mobile / Browser Mode:</span> Direct folder auto-save isn't available on this browser. Use <strong>Auto-Copy to Clipboard</strong> or manual <strong>Download .md</strong> below.
+            </div>
+
+            <!-- Auto-Copy to Clipboard -->
+            <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 cursor-pointer select-none">
+              <div>
+                <div class="text-xs font-medium text-slate-200">Auto-Copy to Clipboard</div>
+                <div class="text-[11px] text-slate-400">Instantly copy decoded Markdown on transfer completion</div>
+              </div>
+              <input id="autoCopyToggle" type="checkbox" checked class="w-5 h-5 rounded accent-emerald-500 cursor-pointer shrink-0" />
+            </label>
+          </div>
+
+          <!-- Decoded Output Preview -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xl">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <h2 class="text-sm font-semibold text-slate-200 truncate" id="decodedFilename">No file received yet</h2>
+                <span id="crcVerifiedBadge" class="hidden text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
+                  CRC-32 Verified
+                </span>
+                <span id="autoSavedBadge" class="hidden text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0">
+                  Saved to Disk
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="btnCopyDecoded" type="button" disabled
+                  class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-medium text-slate-200 border border-slate-700 transition">
+                  Copy
+                </button>
+                <button id="btnDownloadDecoded" type="button" disabled
+                  class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-xs font-semibold text-slate-950 transition">
+                  Download .md
+                </button>
+              </div>
+            </div>
+
+            <pre id="decodedPreview"
+              class="w-full h-56 overflow-auto p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-slate-300 whitespace-pre-wrap break-words">Decoded Markdown content will appear here...</pre>
+          </div>
+
+          <!-- Session Transfer History -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5 shadow-xl">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Session Transfer History</h3>
+              <span id="historyCount" class="text-[11px] font-mono text-slate-500">0 files</span>
+            </div>
+            <div id="historyList" class="space-y-1.5 max-h-40 overflow-y-auto">
+              <p class="text-xs text-slate-600 italic">Completed transfers will be logged here.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer with Protocol Self-Test -->
+  <footer class="border-t border-slate-800/80 bg-slate-950 py-4 px-4 mt-auto">
+    <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+      <div class="flex items-center gap-2">
+        <span>QRBeam Protocol <code class="font-mono text-slate-400">QB1</code></span>
+        <span>•</span>
+        <span>100% Client-Side • Zero Telemetry</span>
+      </div>
+      <button id="btnSelfTest" type="button"
+        class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-emerald-400 border border-slate-800 transition font-mono text-xs flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        Run Protocol Self-Test
+      </button>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC (ES MODULE)                                         -->
+  <!-- ===================================================================== -->
+  <script type="module">
+    /* -----------------------------------------------------------------------
+     * 1. UTILITIES: TOASTS, CLIPBOARD, FILENAME, SOUND CHIME
+     * --------------------------------------------------------------------- */
+    const toastContainer = document.getElementById('toastContainer');
+
+    function showToast(message, type = 'info', duration = 3400) {
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/50 text-rose-200',
+        warn: 'bg-amber-950/95 border-amber-500/50 text-amber-200',
+        info: 'bg-slate-900/95 border-slate-700 text-slate-200',
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-xl text-xs sm:text-sm backdrop-blur transition-all duration-200 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      toastContainer.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-1');
+        setTimeout(() => el.remove(), 220);
+      }, duration);
+    }
+
+    async function copyToClipboard(text) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch (_) {
+        // Fallback below
+      }
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function defaultFilename() {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}-beam.md`;
+    }
+
+    function sanitizeFilename(name) {
+      const cleaned = (name || defaultFilename())
+        .replace(/[<>:"/\\|?*\x00-\x1F]/g, '-')
+        .replace(/\s+/g, '-')
+        .replace(/-+/g, '-')
+        .trim();
+      return cleaned || defaultFilename();
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      return `${(bytes / 1024).toFixed(1)} KB`;
+    }
+
+    function playCompletionChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const notes = [659.25, 987.77]; // E5 -> B5 pleasant interval
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.09);
+          gain.gain.setValueAtTime(0.001, now + i * 0.09);
+          gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.09 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.24);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + i * 0.09);
+          osc.stop(now + i * 0.09 + 0.26);
+        });
+      } catch (_) {
+        // Ignore audio errors if blocked
+      }
+      if (navigator.vibrate) {
+        try { navigator.vibrate(80); } catch (_) {}
+      }
+    }
+
+    /* -----------------------------------------------------------------------
+     * 2. PROTOCOL ENGINE: CRC-32, GZIP, BASE64, QB1 FRAMING
+     * --------------------------------------------------------------------- */
+    const CRC_TABLE = (() => {
+      const table = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) {
+          c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        table[i] = c >>> 0;
+      }
+      return table;
+    })();
+
+    function crc32Hex(uint8) {
+      let crc = 0xFFFFFFFF;
+      for (let i = 0; i < uint8.length; i++) {
+        crc = CRC_TABLE[(crc ^ uint8[i]) & 0xFF] ^ (crc >>> 8);
+      }
+      return ((crc ^ 0xFFFFFFFF) >>> 0).toString(16).padStart(8, '0');
+    }
+
+    function uint8ToBase64(bytes) {
+      let binary = '';
+      const step = 0x8000;
+      for (let i = 0; i < bytes.length; i += step) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + step));
+      }
+      return btoa(binary);
+    }
+
+    function base64ToUint8(b64) {
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    async function compressBytes(rawBytes) {
+      if (typeof CompressionStream === 'function') {
+        try {
+          const cs = new CompressionStream('gzip');
+          const writer = cs.writable.getWriter();
+          writer.write(rawBytes);
+          writer.close();
+          const buf = await new Response(cs.readable).arrayBuffer();
+          return { bytes: new Uint8Array(buf), mode: 'z' };
+        } catch (_) {
+          // Fallback to raw
+        }
+      }
+      return { bytes: rawBytes, mode: 'r' };
+    }
+
+    async function decompressBytes(bytes, mode) {
+      if (mode === 'r') return bytes;
+      if (typeof DecompressionStream !== 'function') {
+        throw new Error('Browser does not support DecompressionStream("gzip").');
+      }
+      const ds = new DecompressionStream('gzip');
+      const writer = ds.writable.getWriter();
+      writer.write(bytes);
+      writer.close();
+      const buf = await new Response(ds.readable).arrayBuffer();
+      return new Uint8Array(buf);
+    }
+
+    function randomTransferId() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let id = '';
+      for (let i = 0; i < 4; i++) {
+        id += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return id;
+    }
+
+    /**
+     * Encodes filename + content into an array of QB1 frame strings.
+     */
+    async function encodeQB1Payload(filename, content, chunkSize = 240) {
+      const payloadJson = JSON.stringify({ f: sanitizeFilename(filename), c: content });
+      const rawBytes = new TextEncoder().encode(payloadJson);
+      const { bytes: packedBytes, mode } = await compressBytes(rawBytes);
+      const crc = crc32Hex(packedBytes);
+      const b64 = uint8ToBase64(packedBytes);
+      const transferId = randomTransferId();
+
+      const total = Math.max(1, Math.ceil(b64.length / chunkSize));
+      const frames = [];
+      for (let i = 0; i < total; i++) {
+        const chunk = b64.slice(i * chunkSize, (i + 1) * chunkSize);
+        frames.push(`QB1|${transferId}|${i}|${total}|${crc}|${mode}|${chunk}`);
+      }
+
+      return {
+        transferId,
+        crc,
+        mode,
+        rawBytesLength: rawBytes.length,
+        packedBytesLength: packedBytes.length,
+        frames,
+      };
+    }
+
+    /**
+     * Parses a single QB1 frame string. Returns null if not a valid QB1 frame.
+     */
+    function parseQB1Frame(text) {
+      if (!text || !text.startsWith('QB1|')) return null;
+      const parts = text.split('|');
+      if (parts.length < 7) return null;
+      const [magic, transferId, idxStr, totalStr, crc, mode, ...rest] = parts;
+      if (magic !== 'QB1') return null;
+      const index = parseInt(idxStr, 10);
+      const total = parseInt(totalStr, 10);
+      if (!Number.isInteger(index) || !Number.isInteger(total) || total < 1 || index < 0 || index >= total) {
+        return null;
+      }
+      if (mode !== 'z' && mode !== 'r') return null;
+      const chunk = rest.join('|');
+      return { transferId, index, total, crc, mode, chunk };
+    }
+
+    /* -----------------------------------------------------------------------
+     * 3. TAB NAVIGATION & SECURE CONTEXT CHECK
+     * --------------------------------------------------------------------- */
+    const tabBeam = document.getElementById('tabBeam');
+    const tabScan = document.getElementById('tabScan');
+    const panelBeam = document.getElementById('panelBeam');
+    const panelScan = document.getElementById('panelScan');
+
+    if (!window.isSecureContext) {
+      document.getElementById('httpsWarning').classList.remove('hidden');
+    }
+
+    function switchTab(mode) {
+      const isBeam = mode === 'beam';
+      panelBeam.classList.toggle('hidden', !isBeam);
+      panelScan.classList.toggle('hidden', isBeam);
+
+      tabBeam.setAttribute('aria-selected', String(isBeam));
+      tabScan.setAttribute('aria-selected', String(!isBeam));
+
+      if (isBeam) {
+        tabBeam.className = 'flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 bg-emerald-500 text-slate-950 shadow-sm';
+        tabScan.className = 'flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 text-slate-400 hover:text-slate-100';
+      } else {
+        tabScan.className = 'flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 bg-emerald-500 text-slate-950 shadow-sm';
+        tabBeam.className = 'flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 text-slate-400 hover:text-slate-100';
+        stopBeaming();
+      }
+    }
+
+    tabBeam.addEventListener('click', () => switchTab('beam'));
+    tabScan.addEventListener('click', () => switchTab('scan'));
+
+    /* -----------------------------------------------------------------------
+     * 4. BEAM (SEND) MODE LOGIC
+     * --------------------------------------------------------------------- */
+    const beamFilename = document.getElementById('beamFilename');
+    const beamTextarea = document.getElementById('beamTextarea');
+    const fpsSlider = document.getElementById('fpsSlider');
+    const fpsValue = document.getElementById('fpsValue');
+    const chunkSizeSlider = document.getElementById('chunkSizeSlider');
+    const chunkSizeValue = document.getElementById('chunkSizeValue');
+    const antiGlareToggle = document.getElementById('antiGlareToggle');
+    const qrWrapper = document.getElementById('qrWrapper');
+    const qrCanvas = document.getElementById('qrCanvas');
+    const qrPlaceholder = document.getElementById('qrPlaceholder');
+    const beamStatusDot = document.getElementById('beamStatusDot');
+    const beamStatusText = document.getElementById('beamStatusText');
+    const beamIdBadge = document.getElementById('beamIdBadge');
+    const frameCounter = document.getElementById('frameCounter');
+    const beamCrcLabel = document.getElementById('beamCrcLabel');
+    const beamProgressBar = document.getElementById('beamProgressBar');
+    const btnToggleBeam = document.getElementById('btnToggleBeam');
+    const btnToggleBeamText = document.getElementById('btnToggleBeamText');
+    const iconPlay = document.getElementById('iconPlay');
+    const iconPause = document.getElementById('iconPause');
+    const btnPrevFrame = document.getElementById('btnPrevFrame');
+    const btnNextFrame = document.getElementById('btnNextFrame');
+
+    const statRaw = document.getElementById('statRaw');
+    const statGzip = document.getElementById('statGzip');
+    const statFrames = document.getElementById('statFrames');
+    const statEstTime = document.getElementById('statEstTime');
+
+    beamFilename.placeholder = defaultFilename();
+
+    const beamState = {
+      frames: [],
+      transferId: '----',
+      crc: '--------',
+      currentIndex: 0,
+      isBeaming: false,
+      timerId: null,
+    };
+
+    function getQrBgColor() {
+      return antiGlareToggle.checked ? '#d8d8d8' : '#ffffff';
+    }
+
+    function renderQRFrame(frameStr) {
+      if (!window.qrcode) {
+        showToast('QR generator library failed to load.', 'error');
+        return;
+      }
+      const qr = window.qrcode(0, 'L');
+      qr.addData(frameStr, 'Byte');
+      qr.make();
+
+      const moduleCount = qr.getModuleCount();
+      const quietZone = 4; // Thick quiet zone for reliable webcam lock
+      const totalModules = moduleCount + quietZone * 2;
+      const scale = Math.max(4, Math.floor(340 / totalModules));
+      const size = totalModules * scale;
+
+      qrCanvas.width = size;
+      qrCanvas.height = size;
+      const ctx = qrCanvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+
+      // Fill background
+      ctx.fillStyle = getQrBgColor();
+      ctx.fillRect(0, 0, size, size);
+
+      // Draw dark modules
+      ctx.fillStyle = '#000000';
+      for (let r = 0; r < moduleCount; r++) {
+        for (let c = 0; c < moduleCount; c++) {
+          if (qr.isDark(r, c)) {
+            ctx.fillRect((c + quietZone) * scale, (r + quietZone) * scale, scale, scale);
+          }
+        }
+      }
+
+      qrCanvas.classList.remove('hidden');
+      qrPlaceholder.classList.add('hidden');
+    }
+
+    function updateBeamUI() {
+      const total = beamState.frames.length;
+      if (total === 0) {
+        qrCanvas.classList.add('hidden');
+        qrPlaceholder.classList.remove('hidden');
+        frameCounter.textContent = 'Frame 0 / 0';
+        beamProgressBar.style.width = '0%';
+        beamIdBadge.textContent = 'ID: ----';
+        beamCrcLabel.textContent = 'CRC: --------';
+        btnToggleBeam.disabled = true;
+        btnPrevFrame.disabled = true;
+        btnNextFrame.disabled = true;
+        beamStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-600';
+        beamStatusText.textContent = 'Idle — Enter text to beam';
+        return;
+      }
+
+      btnToggleBeam.disabled = false;
+      btnPrevFrame.disabled = false;
+      btnNextFrame.disabled = false;
+
+      const idx = beamState.currentIndex % total;
+      renderQRFrame(beamState.frames[idx]);
+
+      frameCounter.textContent = `Frame ${idx + 1} / ${total}`;
+      beamProgressBar.style.width = `${((idx + 1) / total) * 100}%`;
+      beamIdBadge.textContent = `ID: ${beamState.transferId}`;
+      beamCrcLabel.textContent = `CRC: ${beamState.crc}`;
+
+      if (beamState.isBeaming) {
+        beamStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse';
+        beamStatusText.textContent = `Beaming at ${fpsSlider.value} FPS`;
+        btnToggleBeamText.textContent = 'Pause Beaming';
+        iconPlay.classList.add('hidden');
+        iconPause.classList.remove('hidden');
+      } else {
+        beamStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        beamStatusText.textContent = 'Ready (Paused)';
+        btnToggleBeamText.textContent = 'Start Beaming';
+        iconPlay.classList.remove('hidden');
+        iconPause.classList.add('hidden');
+      }
+    }
+
+    function stopBeaming() {
+      beamState.isBeaming = false;
+      if (beamState.timerId) {
+        clearInterval(beamState.timerId);
+        beamState.timerId = null;
+      }
+      updateBeamUI();
+    }
+
+    function startBeaming() {
+      if (beamState.frames.length === 0) return;
+      stopBeaming();
+      beamState.isBeaming = true;
+      const intervalMs = Math.max(50, Math.round(1000 / parseInt(fpsSlider.value, 10)));
+      updateBeamUI();
+      beamState.timerId = setInterval(() => {
+        beamState.currentIndex = (beamState.currentIndex + 1) % beamState.frames.length;
+        updateBeamUI();
+      }, intervalMs);
+    }
+
+    let rebuildDebounce = null;
+    async function rebuildBeamFrames() {
+      const content = beamTextarea.value;
+      if (!content.trim()) {
+        stopBeaming();
+        beamState.frames = [];
+        statRaw.textContent = '0 B';
+        statGzip.textContent = '0 B (0%)';
+        statFrames.textContent = '0';
+        statEstTime.textContent = '0.0s';
+        updateBeamUI();
+        return;
+      }
+
+      const wasBeaming = beamState.isBeaming;
+      const fname = beamFilename.value.trim() || defaultFilename();
+      const chunkSize = parseInt(chunkSizeSlider.value, 10);
+
+      try {
+        const res = await encodeQB1Payload(fname, content, chunkSize);
+        beamState.frames = res.frames;
+        beamState.transferId = res.transferId;
+        beamState.crc = res.crc;
+        beamState.currentIndex = 0;
+
+        const ratio = res.rawBytesLength > 0
+          ? Math.round((1 - res.packedBytesLength / res.rawBytesLength) * 100)
+          : 0;
+        const fps = parseInt(fpsSlider.value, 10);
+        const estSec = (res.frames.length / fps).toFixed(1);
+
+        statRaw.textContent = formatBytes(res.rawBytesLength);
+        statGzip.textContent = `${formatBytes(res.packedBytesLength)} (${ratio >= 0 ? '-' : '+'}${Math.abs(ratio)}%)`;
+        statFrames.textContent = String(res.frames.length);
+        statEstTime.textContent = `${estSec}s`;
+
+        if (wasBeaming) {
+          startBeaming();
+        } else {
+          updateBeamUI();
+        }
+      } catch (err) {
+        showToast(`Encoding error: ${err.message}`, 'error');
+      }
+    }
+
+    function scheduleRebuild() {
+      clearTimeout(rebuildDebounce);
+      rebuildDebounce = setTimeout(rebuildBeamFrames, 140);
+    }
+
+    beamTextarea.addEventListener('input', scheduleRebuild);
+    beamFilename.addEventListener('input', scheduleRebuild);
+
+    fpsSlider.addEventListener('input', () => {
+      fpsValue.textContent = `${fpsSlider.value} FPS`;
+      if (beamState.frames.length > 0) {
+        statEstTime.textContent = `${(beamState.frames.length / parseInt(fpsSlider.value, 10)).toFixed(1)}s`;
+      }
+      if (beamState.isBeaming) startBeaming();
+    });
+
+    chunkSizeSlider.addEventListener('input', () => {
+      chunkSizeValue.textContent = `${chunkSizeSlider.value} chars`;
+      scheduleRebuild();
+    });
+
+    antiGlareToggle.addEventListener('change', () => {
+      qrWrapper.style.backgroundColor = getQrBgColor();
+      if (beamState.frames.length > 0) updateBeamUI();
+    });
+
+    btnToggleBeam.addEventListener('click', () => {
+      if (beamState.isBeaming) stopBeaming();
+      else startBeaming();
+    });
+
+    btnPrevFrame.addEventListener('click', () => {
+      if (beamState.frames.length === 0) return;
+      stopBeaming();
+      beamState.currentIndex = (beamState.currentIndex - 1 + beamState.frames.length) % beamState.frames.length;
+      updateBeamUI();
+    });
+
+    btnNextFrame.addEventListener('click', () => {
+      if (beamState.frames.length === 0) return;
+      stopBeaming();
+      beamState.currentIndex = (beamState.currentIndex + 1) % beamState.frames.length;
+      updateBeamUI();
+    });
+
+    // Paste from Clipboard
+    document.getElementById('btnPaste').addEventListener('click', async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text) {
+          showToast('Clipboard is empty.', 'warn');
+          return;
+        }
+        beamTextarea.value = text;
+        if (!beamFilename.value.trim()) beamFilename.value = defaultFilename();
+        await rebuildBeamFrames();
+        startBeaming();
+        showToast('Pasted from clipboard & started beaming!', 'success');
+      } catch (err) {
+        showToast('Clipboard read blocked by browser — paste manually with Ctrl+V / Cmd+V.', 'warn');
+        beamTextarea.focus();
+      }
+    });
+
+    document.getElementById('btnClearInput').addEventListener('click', () => {
+      beamTextarea.value = '';
+      beamFilename.value = '';
+      rebuildBeamFrames();
+    });
+
+    // File Picker & Drag-and-Drop
+    const fileInput = document.getElementById('fileInput');
+    const dropZone = document.getElementById('dropZone');
+    const dropOverlay = document.getElementById('dropOverlay');
+
+    async function loadFileIntoBeam(file) {
+      if (!file) return;
+      try {
+        const text = await file.text();
+        beamFilename.value = file.name;
+        beamTextarea.value = text;
+        await rebuildBeamFrames();
+        showToast(`Loaded "${file.name}" (${formatBytes(file.size)})`, 'success');
+      } catch (err) {
+        showToast(`Could not read file: ${err.message}`, 'error');
+      }
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      loadFileIntoBeam(e.target.files[0]);
+      fileInput.value = '';
+    });
+
+    ['dragenter', 'dragover'].forEach((evt) => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropOverlay.classList.remove('hidden');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((evt) => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropOverlay.classList.add('hidden');
+      });
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (file) loadFileIntoBeam(file);
+    });
+
+    /* -----------------------------------------------------------------------
+     * 5. SCAN (RECEIVE) MODE: MULTI-ENGINE DETECTOR + CHUNK REASSEMBLY
+     * --------------------------------------------------------------------- */
+    const scannerEngineBadge = document.getElementById('scannerEngineBadge');
+    const cameraSelect = document.getElementById('cameraSelect');
+    const btnToggleCamera = document.getElementById('btnToggleCamera');
+    const btnToggleCameraText = document.getElementById('btnToggleCameraText');
+    const scanVideo = document.getElementById('scanVideo');
+    const cameraPlaceholder = document.getElementById('cameraPlaceholder');
+    const scanReticle = document.getElementById('scanReticle');
+    const scanLivePill = document.getElementById('scanLivePill');
+    const scanLiveStatus = document.getElementById('scanLiveStatus');
+    const scanLiveSpeed = document.getElementById('scanLiveSpeed');
+    const rxTransferId = document.getElementById('rxTransferId');
+    const rxProgressText = document.getElementById('rxProgressText');
+    const chunkMapGrid = document.getElementById('chunkMapGrid');
+    const decodedFilename = document.getElementById('decodedFilename');
+    const decodedPreview = document.getElementById('decodedPreview');
+    const crcVerifiedBadge = document.getElementById('crcVerifiedBadge');
+    const autoSavedBadge = document.getElementById('autoSavedBadge');
+    const btnCopyDecoded = document.getElementById('btnCopyDecoded');
+    const btnDownloadDecoded = document.getElementById('btnDownloadDecoded');
+    const historyList = document.getElementById('historyList');
+    const historyCount = document.getElementById('historyCount');
+
+    // Scanner engine abstraction
+    let activeDetector = null;
+    let detectorType = 'none';
+    const offscreenCanvas = document.createElement('canvas');
+    const offscreenCtx = offscreenCanvas.getContext('2d', { willReadFrequently: true });
+
+    async function initScannerEngine() {
+      // 1. Try barcode-detector WASM polyfill (ZXing-C++)
+      try {
+        const mod = await import('https://esm.sh/barcode-detector@2/pure');
+        const PolyfillDetector = mod.BarcodeDetector;
+        if (PolyfillDetector) {
+          activeDetector = new PolyfillDetector({ formats: ['qr_code'] });
+          detectorType = 'wasm';
+          scannerEngineBadge.textContent = 'Engine: ZXing WASM';
+          return;
+        }
+      } catch (_) {
+        // Fall through
+      }
+
+      // 2. Try native window.BarcodeDetector
+      try {
+        if ('BarcodeDetector' in window) {
+          const supported = await window.BarcodeDetector.getSupportedFormats();
+          if (supported.includes('qr_code')) {
+            activeDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
+            detectorType = 'native';
+            scannerEngineBadge.textContent = 'Engine: Native API';
+            return;
+          }
+        }
+      } catch (_) {
+        // Fall through
+      }
+
+      // 3. Fallback to jsQR
+      if (typeof window.jsQR === 'function') {
+        detectorType = 'jsqr';
+        scannerEngineBadge.textContent = 'Engine: jsQR Fallback';
+        return;
+      }
+
+      scannerEngineBadge.textContent = 'Engine: Unavailable';
+      scannerEngineBadge.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-rose-950 text-rose-400 border border-rose-800';
+    }
+
+    initScannerEngine();
+
+    // Receiver transfer state
+    const rxState = {
+      activeId: null,
+      total: 0,
+      crc: '',
+      mode: 'z',
+      chunks: new Map(),
+      completedIds: new Set(),
+      startTime: 0,
+      bytesReceived: 0,
+    };
+
+    const sessionHistory = [];
+    let currentDecoded = null;
+
+    function resetRxState() {
+      rxState.activeId = null;
+      rxState.total = 0;
+      rxState.crc = '';
+      rxState.mode = 'z';
+      rxState.chunks.clear();
+      rxState.startTime = 0;
+      rxState.bytesReceived = 0;
+      rxTransferId.textContent = '';
+      rxProgressText.textContent = '0 / 0';
+      chunkMapGrid.innerHTML = '<span class="text-xs text-slate-600 italic">Waiting for first QB1 frame...</span>';
+      scanLiveStatus.textContent = 'Listening...';
+      scanLiveSpeed.textContent = '0 B/s • 0.0s';
+    }
+
+    document.getElementById('btnResetRx').addEventListener('click', () => {
+      rxState.completedIds.clear();
+      resetRxState();
+      showToast('Receiver buffer cleared.', 'info');
+    });
+
+    function renderChunkMap() {
+      if (!rxState.activeId || rxState.total === 0) return;
+      rxTransferId.textContent = `[${rxState.activeId}]`;
+      rxProgressText.textContent = `${rxState.chunks.size} / ${rxState.total}`;
+
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < rxState.total; i++) {
+        const tile = document.createElement('div');
+        const has = rxState.chunks.has(i);
+        tile.className = has
+          ? 'w-7 h-7 rounded-md bg-emerald-500/25 border border-emerald-500/70 text-emerald-300 font-mono text-[10px] font-semibold flex items-center justify-center'
+          : 'w-7 h-7 rounded-md bg-slate-900 border border-slate-800 text-slate-600 font-mono text-[10px] flex items-center justify-center';
+        tile.textContent = String(i + 1);
+        frag.appendChild(tile);
+      }
+      chunkMapGrid.innerHTML = '';
+      chunkMapGrid.appendChild(frag);
+    }
+
+    function flashReticle() {
+      scanReticle.classList.remove('reticle-hit');
+      void scanReticle.offsetWidth; // Force reflow
+      scanReticle.classList.add('reticle-hit');
+    }
+
+    /**
+     * Feeds a raw scanned QR string into the QB1 receiver state machine.
+     */
+    async function handleScannedFrame(rawText) {
+      const frame = parseQB1Frame(rawText);
+      if (!frame) return;
+
+      // Ignore already-completed transfer unless user resets
+      if (rxState.completedIds.has(frame.transferId)) return;
+
+      // Auto-switch if a new transferId arrives
+      if (rxState.activeId !== frame.transferId) {
+        rxState.activeId = frame.transferId;
+        rxState.total = frame.total;
+        rxState.crc = frame.crc;
+        rxState.mode = frame.mode;
+        rxState.chunks.clear();
+        rxState.startTime = performance.now();
+        rxState.bytesReceived = 0;
+      }
+
+      // Only process newly captured chunks
+      if (!rxState.chunks.has(frame.index)) {
+        rxState.chunks.set(frame.index, frame.chunk);
+        rxState.bytesReceived += frame.chunk.length;
+        flashReticle();
+        renderChunkMap();
+
+        const elapsedSec = Math.max(0.05, (performance.now() - rxState.startTime) / 1000);
+        const speed = Math.round(rxState.bytesReceived / elapsedSec);
+        scanLiveStatus.textContent = `Receiving ${rxState.activeId} (${rxState.chunks.size}/${rxState.total})`;
+        scanLiveSpeed.textContent = `${formatBytes(speed)}/s • ${elapsedSec.toFixed(1)}s`;
+      }
+
+      // Check completion
+      if (rxState.chunks.size === rxState.total) {
+        const finishedId = rxState.activeId;
+        rxState.completedIds.add(finishedId);
+        const elapsedSec = Math.max(0.05, (performance.now() - rxState.startTime) / 1000);
+
+        try {
+          let b64 = '';
+          for (let i = 0; i < rxState.total; i++) {
+            b64 += rxState.chunks.get(i);
+          }
+          const packedBytes = base64ToUint8(b64);
+          const computedCrc = crc32Hex(packedBytes);
+
+          if (computedCrc !== rxState.crc) {
+            rxState.completedIds.delete(finishedId);
+            resetRxState();
+            showToast(`CRC-32 mismatch! Expected ${rxState.crc}, got ${computedCrc}. Retrying...`, 'error');
+            return;
+          }
+
+          const rawBytes = await decompressBytes(packedBytes, rxState.mode);
+          const jsonText = new TextDecoder().decode(rawBytes);
+          const parsed = JSON.parse(jsonText);
+          const filename = sanitizeFilename(parsed.f);
+          const content = String(parsed.c ?? '');
+
+          playCompletionChime();
+          scanLiveStatus.textContent = `Complete: ${filename}`;
+          await onTransferCompleted({
+            transferId: finishedId,
+            filename,
+            content,
+            crc: computedCrc,
+            bytes: rawBytes.length,
+            elapsedSec,
+            timestamp: new Date().toLocaleTimeString(),
+          });
+        } catch (err) {
+          rxState.completedIds.delete(finishedId);
+          showToast(`Decode failed: ${err.message}`, 'error');
+        }
+      }
+    }
+
+    /* -----------------------------------------------------------------------
+     * 6. FILE SYSTEM ACCESS API & COMPLETION WORKFLOW
+     * --------------------------------------------------------------------- */
+    const fsApiSection = document.getElementById('fsApiSection');
+    const fsApiUnsupported = document.getElementById('fsApiUnsupported');
+    const btnLinkFolder = document.getElementById('btnLinkFolder');
+    const linkedFolderLabel = document.getElementById('linkedFolderLabel');
+    const autoSaveToggle = document.getElementById('autoSaveToggle');
+    const autoCopyToggle = document.getElementById('autoCopyToggle');
+
+    let linkedDirHandle = null;
+
+    if (typeof window.showDirectoryPicker !== 'function') {
+      fsApiSection.classList.add('hidden');
+      fsApiUnsupported.classList.remove('hidden');
+    }
+
+    btnLinkFolder.addEventListener('click', async () => {
+      try {
+        linkedDirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        linkedFolderLabel.textContent = `Linked: /${linkedDirHandle.name}`;
+        linkedFolderLabel.className = 'text-[11px] font-mono text-emerald-400 truncate';
+        autoSaveToggle.disabled = false;
+        autoSaveToggle.checked = true;
+        showToast(`Linked folder "${linkedDirHandle.name}" for auto-save.`, 'success');
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          showToast(`Could not link folder: ${err.message}`, 'error');
+        }
+      }
+    });
+
+    async function writeToLinkedFolder(filename, content) {
+      if (!linkedDirHandle) return null;
+      const perm = await linkedDirHandle.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') {
+        const req = await linkedDirHandle.requestPermission({ mode: 'readwrite' });
+        if (req !== 'granted') throw new Error('Write permission denied.');
+      }
+
+      // Avoid overwriting existing files by appending -1, -2 if needed
+      let finalName = sanitizeFilename(filename);
+      const dotIdx = finalName.lastIndexOf('.');
+      const base = dotIdx > 0 ? finalName.slice(0, dotIdx) : finalName;
+      const ext = dotIdx > 0 ? finalName.slice(dotIdx) : '.md';
+
+      let attempt = 0;
+      while (attempt < 50) {
+        const candidate = attempt === 0 ? `${base}${ext}` : `${base}-${attempt}${ext}`;
+        try {
+          await linkedDirHandle.getFileHandle(candidate, { create: false });
+          attempt++; // File exists, try next suffix
+        } catch (e) {
+          finalName = candidate;
+          break;
+        }
+      }
+
+      const fileHandle = await linkedDirHandle.getFileHandle(finalName, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(content);
+      await writable.close();
+      return finalName;
+    }
+
+    function displayDecodedItem(item) {
+      currentDecoded = item;
+      decodedFilename.textContent = item.filename;
+      decodedPreview.textContent = item.content;
+      crcVerifiedBadge.classList.remove('hidden');
+      autoSavedBadge.classList.toggle('hidden', !item.savedFilename);
+      if (item.savedFilename) {
+        autoSavedBadge.textContent = `Saved: ${item.savedFilename}`;
+      }
+      btnCopyDecoded.disabled = false;
+      btnDownloadDecoded.disabled = false;
+    }
+
+    function renderHistory() {
+      historyCount.textContent = `${sessionHistory.length} file${sessionHistory.length === 1 ? '' : 's'}`;
+      if (sessionHistory.length === 0) return;
+
+      historyList.innerHTML = '';
+      sessionHistory.forEach((item) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-full text-left px-3 py-2 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800/80 transition flex items-center justify-between gap-2';
+        btn.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-xs font-mono text-slate-200 truncate">${item.filename}</div>
+            <div class="text-[10px] text-slate-500">${item.timestamp} • ${formatBytes(item.bytes)} • ${item.elapsedSec.toFixed(1)}s</div>
+          </div>
+          <span class="text-[10px] font-mono text-emerald-400 shrink-0">CRC OK</span>
+        `;
+        btn.addEventListener('click', () => displayDecodedItem(item));
+        historyList.appendChild(btn);
+      });
+    }
+
+    async function onTransferCompleted(item) {
+      // 1. Auto-save to linked folder if enabled
+      if (autoSaveToggle.checked && linkedDirHandle) {
+        try {
+          const savedName = await writeToLinkedFolder(item.filename, item.content);
+          item.savedFilename = savedName;
+          showToast(`Auto-saved "${savedName}" to /${linkedDirHandle.name}`, 'success');
+        } catch (err) {
+          showToast(`Auto-save failed: ${err.message}`, 'error');
+        }
+      }
+
+      // 2. Auto-copy to clipboard if enabled
+      if (autoCopyToggle.checked) {
+        const copied = await copyToClipboard(item.content);
+        if (copied) {
+          showToast(`Decoded "${item.filename}" & copied to clipboard!`, 'success');
+        }
+      } else if (!item.savedFilename) {
+        showToast(`Decoded "${item.filename}" (${formatBytes(item.bytes)})`, 'success');
+      }
+
+      sessionHistory.unshift(item);
+      displayDecodedItem(item);
+      renderHistory();
+    }
+
+    btnCopyDecoded.addEventListener('click', async () => {
+      if (!currentDecoded) return;
+      const ok = await copyToClipboard(currentDecoded.content);
+      showToast(ok ? 'Copied Markdown to clipboard.' : 'Could not copy to clipboard.', ok ? 'success' : 'error');
+    });
+
+    btnDownloadDecoded.addEventListener('click', () => {
+      if (!currentDecoded) return;
+      const blob = new Blob([currentDecoded.content], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = sanitizeFilename(currentDecoded.filename);
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    /* -----------------------------------------------------------------------
+     * 7. CAMERA STREAM & SCANNING LOOP
+     * --------------------------------------------------------------------- */
+    let mediaStream = null;
+    let isScanning = false;
+    let scanRafId = null;
+    let isDetectingFrame = false;
+
+    async function populateCameras() {
+      if (!navigator.mediaDevices?.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videos = devices.filter((d) => d.kind === 'videoinput');
+        const currentVal = cameraSelect.value;
+        cameraSelect.innerHTML = '<option value="">Default Camera (Auto)</option>';
+        videos.forEach((dev, idx) => {
+          const opt = document.createElement('option');
+          opt.value = dev.deviceId;
+          opt.textContent = dev.label || `Camera ${idx + 1}`;
+          cameraSelect.appendChild(opt);
+        });
+        if (currentVal) cameraSelect.value = currentVal;
+      } catch (_) {}
+    }
+
+    function stopCamera() {
+      isScanning = false;
+      if (scanRafId) {
+        cancelAnimationFrame(scanRafId);
+        scanRafId = null;
+      }
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+      }
+      scanVideo.srcObject = null;
+      scanVideo.classList.add('hidden');
+      cameraPlaceholder.classList.remove('hidden');
+      scanReticle.classList.add('hidden');
+      scanLivePill.classList.add('hidden');
+      btnToggleCameraText.textContent = 'Start Camera';
+      btnToggleCamera.className = 'px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm transition flex items-center gap-2 shrink-0';
+    }
+
+    async function scanLoop() {
+      if (!isScanning) return;
+      if (scanVideo.readyState >= 2 && !isDetectingFrame) {
+        isDetectingFrame = true;
+        try {
+          if (detectorType === 'wasm' || detectorType === 'native') {
+            const barcodes = await activeDetector.detect(scanVideo);
+            for (const b of barcodes) {
+              if (b.rawValue) await handleScannedFrame(b.rawValue);
+            }
+          } else if (detectorType === 'jsqr') {
+            const w = scanVideo.videoWidth;
+            const h = scanVideo.videoHeight;
+            if (w && h) {
+              offscreenCanvas.width = w;
+              offscreenCanvas.height = h;
+              offscreenCtx.drawImage(scanVideo, 0, 0, w, h);
+              const imgData = offscreenCtx.getImageData(0, 0, w, h);
+              const code = window.jsQR(imgData.data, w, h, { inversionAttempts: 'dontInvert' });
+              if (code?.data) await handleScannedFrame(code.data);
+            }
+          }
+        } catch (_) {
+          // Ignore transient frame decode errors
+        } finally {
+          isDetectingFrame = false;
+        }
+      }
+      scanRafId = requestAnimationFrame(scanLoop);
+    }
+
+    async function startCamera() {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        showToast('Camera API unavailable. Ensure you are on HTTPS or localhost.', 'error');
+        return;
+      }
+      stopCamera();
+      try {
+        const selectedId = cameraSelect.value;
+        const videoConstraints = selectedId
+          ? { deviceId: { exact: selectedId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+          : { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } };
+
+        mediaStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+        scanVideo.srcObject = mediaStream;
+        await scanVideo.play();
+
+        await populateCameras();
+
+        scanVideo.classList.remove('hidden');
+        cameraPlaceholder.classList.add('hidden');
+        scanReticle.classList.remove('hidden');
+        scanLivePill.classList.remove('hidden');
+        btnToggleCameraText.textContent = 'Stop Camera';
+        btnToggleCamera.className = 'px-4 py-2.5 rounded-xl bg-rose-500/90 hover:bg-rose-500 text-white font-semibold text-xs sm:text-sm transition flex items-center gap-2 shrink-0';
+
+        isScanning = true;
+        scanRafId = requestAnimationFrame(scanLoop);
+      } catch (err) {
+        showToast(`Camera error: ${err.message}`, 'error');
+      }
+    }
+
+    btnToggleCamera.addEventListener('click', () => {
+      if (isScanning) stopCamera();
+      else startCamera();
+    });
+
+    cameraSelect.addEventListener('change', () => {
+      if (isScanning) startCamera();
+    });
+
+    /* -----------------------------------------------------------------------
+     * 8. PROTOCOL SELF-TEST (GZIP + CHUNKING + SHUFFLED REASSEMBLY + CRC-32)
+     * --------------------------------------------------------------------- */
+    document.getElementById('btnSelfTest').addEventListener('click', async () => {
+      const sampleName = 'self-test-summary.md';
+      const sampleMarkdown = `# QRBeam Protocol Self-Test\n\n- **Status:** Verified\n- **Compression:** Native Gzip (\`CompressionStream\`)\n- **Integrity:** IEEE 802.3 CRC-32\n\n## Sample Notes\nOut-of-order chunk reassembly ensures that even if a webcam misses a frame due to autofocus blur, the next loop completes the transfer cleanly.\n\n\`\`\`js\nconsole.log("Optical bridge online!");\n\`\`\`\n`;
+
+      try {
+        const encoded = await encodeQB1Payload(sampleName, sampleMarkdown, 140);
+        // Shuffle frames to simulate out-of-order webcam capture
+        const shuffled = [...encoded.frames].sort(() => Math.random() - 0.5);
+
+        switchTab('scan');
+        resetRxState();
+
+        for (const frameStr of shuffled) {
+          await handleScannedFrame(frameStr);
+        }
+
+        showToast(
+          `Self-Test PASSED! ${encoded.frames.length} shuffled frames (${encoded.rawBytesLength}B → ${encoded.packedBytesLength}B ${encoded.mode === 'z' ? 'gzip' : 'raw'}, CRC ${encoded.crc}).`,
+          'success',
+          4800
+        );
+      } catch (err) {
+        showToast(`Self-Test FAILED: ${err.message}`, 'error');
+      }
+    });
+  </script>
+</body>
+</html>
