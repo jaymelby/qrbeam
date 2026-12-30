@@ -1,7 +1,9 @@
-const CACHE_NAME = 'qrbeam-v2';
+const CACHE_NAME = 'qrbeam-v3';
 const APP_SHELL = [
   './',
   './index.html',
+  './codecs.js',
+  './color-qr.js',
   './manifest.webmanifest',
   './icon.svg'
 ];
